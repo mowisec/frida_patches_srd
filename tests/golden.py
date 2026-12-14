@@ -60,3 +60,45 @@ GOLDEN_TXM = {
         (0xFFFFFFF01703341C, 0x14000039, 0x14000001),      # b <allow>
     ],
 }
+
+# --- 5. the second booted image: 24C69 / iPhone18,3 (iOS 27.3) --------------
+# Not hand-derived: these are the words the finders produce on stock 24C69,
+# checked against the images that were actually booted on the SRD and passed
+# the acceptance test there (the booted kernel and TXM, extracted from the
+# IM4Ps that were loaded, carry exactly these new words). Same rule as above:
+# a change that moves one of them is a bug or a deliberate re-derivation.
+GOLDEN_KERNEL_24C69 = {
+    "ptrace-launchd": [
+        (0xFFFFFE000B23CF9C, 0x54000B4B, NOP),
+        (0xFFFFFE000B23D298, 0xB82A312A, NOP),
+        (0xFFFFFE000B23D2A0, 0x3216054A, NOP),
+        (0xFFFFFE000B23D2AC, 0xB8283128, NOP),
+        (0xFFFFFE000B23D314, 0x97FEC74C, NOP),
+        (0xFFFFFE000B23D364, 0x97FF424D, NOP),
+    ],
+    "syscall-filter-off": [
+        (0xFFFFFE000AD0AE0C, 0xD503237F, 0xD2800000),
+        (0xFFFFFE000AD0AE10, 0xA9BF7BFD, 0xD65F03C0),
+        (0xFFFFFE000AD0AEA0, 0xD503237F, 0xD2800000),
+        (0xFFFFFE000AD0AEA4, 0xA9BF7BFD, 0xD65F03C0),
+        (0xFFFFFE000B501BE4, 0xD503237F, 0x52800000),
+        (0xFFFFFE000B501BE8, 0xA9BC5FF8, 0xD65F03C0),
+    ],
+    "tpro-off": [
+        (0xFFFFFE0007EC0574, 0x00000001, 0x00000000),      # a data word
+    ],
+}
+
+GOLDEN_TXM_24C69 = {
+    "debug-region-any-caller": [
+        (0xFFFFFFF017033418, 0x528004B4, 0x52800020),      # mov w0, #1
+        (0xFFFFFFF01703341C, 0x14000039, 0x14000001),      # b <allow>
+    ],
+}
+
+# build -> (kernel table, TXM table), for every image that has been booted and
+# passed the acceptance test
+GOLDEN_BOOTED = {
+    "24A5424a": (GOLDEN_KERNEL, GOLDEN_TXM),
+    "24C69": (GOLDEN_KERNEL_24C69, GOLDEN_TXM_24C69),
+}

@@ -2,8 +2,8 @@
 
 The minimal kernel and TXM patch set that makes Frida work on an iPhone 17 Security Research Device
 (SRD) running iOS 27, plus the patchfinders that locate every site in whatever firmware image they
-are given, the four Frida source patches that go with them (all filed upstream), and a ready-made
-cryptex that installs the resulting `frida-server`.
+are given, the one Frida source patch that iOS 27.3 still needs on top of Frida 17.31.1, and a
+ready-made cryptex that installs the resulting `frida-server`.
 
 Four instructions' worth of intent, thirteen kernel words and two TXM words in total:
 
@@ -161,9 +161,11 @@ want this check to work.
 
 ## 6. Build frida-server
 
-The firmware patches are half of it. The other half is four source patches to Frida itself, all of
-them filed upstream, so this is a stock Frida 17.18.0 checkout with four public pull requests
-applied. Nothing is held back here.
+The firmware patches are half of it. The other half is Frida itself: **Frida 17.31.1 plus one
+patch**, `frida/frida-gum-munmap-only-owned-ranges.patch`.
+
+Four source patches were needed on iOS 27.0, and all four are merged upstream and part of Frida
+17.31.1:
 
 | Pull request | Title | What it fixes |
 | --- | --- | --- |
@@ -172,24 +174,37 @@ applied. Nothing is held back here.
 | [frida-gum#1152](https://github.com/frida/frida-gum/pull/1152) | iOS 27 kernel refuses `VM_PROT_COPY` if memory is already writable | The same unconditional modifier in `gum_try_mprotect()`, where it makes `gum_stalker_thaw()` fail and abort the process |
 | [frida-gum#1153](https://github.com/frida/frida-gum/pull/1153) | Hook functions that use both intra-procedure scratch registers | The arm64 relocator picks a scratch register the relocated instruction still needs, so hooking those functions corrupts them |
 
-Two are iOS-27-specific workarounds and two are ordinary bugs that are merely easy to hit here. None
-of them changes behaviour on a device that does not have the problem.
+**iOS 27.3 needs one more.** On 27.3, detaching Frida from a process with memory tagging enabled
+(CommCenter, bluetoothd, launchd, among others) kills it with `EXC_GUARD`,
+`GUARD_TYPE_VIRT_MEMORY`, `DEALLOC_GAP`, and in launchd that is a kernel panic. The agent's heap
+teardown (dlmalloc's `destroy_mspace()`) unmaps a segment whose start is no longer mapped by the
+time the heap is destroyed, and on 27.3 `munmap()` over a range with a hole in it is fatal. The patch
+makes Gum's dlmalloc on Darwin unmap only the parts of a range that are still mapped read-write.
+Where the whole range is Gum's, that is the same single `munmap()` as before, so a device without
+the problem behaves identically. What takes the range away from Gum is not identified yet.
 
-From a Frida checkout with those four applied:
+From a Frida 17.31.1 checkout:
 
 ```bash
+git -C subprojects/frida-gum apply /path/to/this/repo/frida/frida-gum-munmap-only-owned-ranges.patch
 ./configure --host=ios-arm64e --enable-server --enable-inject \
             --disable-frida-tools --disable-frida-python
 IOS_CERTID=- MACOS_CERTID=- make
 ```
 
-`IOS_CERTID=-` makes Frida's `post-process.py` sign ad-hoc, which is what cryptex payloads use. No
-re-signing afterwards: Frida's own build already signs `frida-server` with the entitlements in
-`frida-server.xcent`, and those already include `research.com.apple.license-to-operate`.
+`IOS_CERTID=-` makes Frida's `post-process.py` sign ad-hoc, which is what cryptex payloads use, with
+the entitlements in `frida-server.xcent`, which already include
+`research.com.apple.license-to-operate`. If you re-sign it, use `codesign --force -s -
+--entitlements <xcent>`: a signature written by `ldid -S` was killed at exec on the device.
 
-The build lands at `build/subprojects/frida-core/server/frida-server`. Copy it over
-`cryptex/usr/bin/frida-server` to fly your own, or skip the build entirely and use the one already in
-`cryptex/`, which is exactly that: Frida 17.18.0 with those four pull requests applied.
+The build lands at `build/subprojects/frida-core/server/frida-server`, with the agent embedded. Copy
+it over `cryptex/usr/bin/frida-server` to fly your own, or skip the build entirely and use the one
+already in `cryptex/`, which is exactly that: Frida 17.31.1 with this patch applied, the binary that
+passed the acceptance test on iOS 27.3. The official 17.31.1 release does **not** work on 27.3,
+because of the detach problem above.
+
+The iOS 27.0 results further down were measured with Frida 17.18.0 plus the four pull requests; that
+build is in this repository's history (`cryptex/usr/bin/frida-server` before 27.3 support).
 
 ## 7. Install the cryptex
 
@@ -298,9 +313,10 @@ Four things are checked across six kernels and six TXM entries — iOS 27.0 beta
 (iPhone 16):
 
 1. **Uniqueness** — every patch resolves in every image, meaning every pattern matched exactly once.
-2. **Regression** — on `24A5424a`/iPhone18,3, the only image any of this has been booted on, the
-   finders produce exactly the addresses and exactly the words the original hand-derived scripts
-   wrote.
+2. **Regression** — on the two images this has been booted on, the finders produce exactly the
+   addresses and words in the golden tables: on `24A5424a`/iPhone18,3 the ones the original
+   hand-derived scripts wrote, on `24C69`/iPhone18,3 the ones in the kernel and TXM that were booted
+   and passed the acceptance test.
 3. **Module** — every kernel site resolves into `com.apple.kernel` rather than into one of the ~300
    kexts sharing the fileset.
 4. **Round trip** — patching succeeds, the image does not change size, and only the named words and
@@ -311,10 +327,13 @@ stray copy cannot be committed by accident. `tests/corpus.py` names the path it 
 and fails with the `ipsw` command that fetches it if one is missing. The default root is the parent
 checkout this repository sits under; set `FRIDA_IOS27` to point elsewhere.
 
-**Only `24A5424a`/iPhone18,3 has passed the acceptance test.** `24C69`/iPhone18,3 (iOS 27.3) has
-been patched and booted, and its sites are structurally identical to `24A5424a`'s, but Frida is not
-yet usable on 27.3 for reasons outside these patches, so it has not been through the test.
-Resolving correctly is necessary, not sufficient.
+**Two images have passed the acceptance test:** `24A5424a`/iPhone18,3 (iOS 27.0 beta, with Frida
+17.18.0 plus the four pull requests) and `24C69`/iPhone18,3 (iOS 27.3, with Frida 17.31.1 plus the
+Gum patch). On 27.3 the same four firmware patches were ported unchanged and the five-part test
+passed three times, including attach and detach against launchd, the last time with exactly the
+`frida-server` in `cryptex/` (the first two also carried a frida-core change that turned out not to be
+needed). The other builds in the corpus
+only resolve. Resolving correctly is necessary, not sufficient.
 
 ## Project layout
 
@@ -322,6 +341,7 @@ Resolving correctly is necessary, not sufficient.
 patch_kernel.py            entry points, so the tools run straight out of a checkout
 patch_txm.py
 cryptex/                   the cryptex: frida-server and its two LaunchDaemon plists
+frida/                     the Frida source patch iOS 27.3 needs on top of Frida 17.31.1
 srdpatch/
     arm64/                 the masked instruction vocabulary
         fields.py          the (match, mask) primitives, the logical-immediate encoder

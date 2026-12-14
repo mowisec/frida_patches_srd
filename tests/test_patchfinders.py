@@ -29,7 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
 import corpus                                       # noqa: E402
-from golden import EXPECTED_MODULE, GOLDEN_KERNEL, GOLDEN_TXM   # noqa: E402
+from golden import EXPECTED_MODULE, GOLDEN_BOOTED   # noqa: E402
 from srdpatch import macho                          # noqa: E402
 from srdpatch.patch import apply_writes, stamp_tag  # noqa: E402
 from srdpatch.patches import kernel, txm            # noqa: E402
@@ -113,7 +113,7 @@ def _round_trip(r, entry, name, im, pristine, stock, patch, writes):
 
 
 def check_golden(r, path, module, golden, what):
-    print("\n=== %s: regression against the hand-derived addresses ===" % what)
+    print("\n=== %s: regression against the golden table ===" % what)
     im = macho.load(path)
     for name, expected in sorted(golden.items()):
         writes, err = resolve(im, module.PATCHES[name])
@@ -137,8 +137,12 @@ def main():
     a = ap.parse_args()
 
     r = Result()
-    check_golden(r, corpus.REFERENCE.kernel, kernel, GOLDEN_KERNEL, "kernel")
-    check_golden(r, corpus.REFERENCE.txm, txm, GOLDEN_TXM, "TXM")
+    for entry in corpus.ENTRIES:
+        if entry.build not in GOLDEN_BOOTED:
+            continue
+        golden_kernel, golden_txm = GOLDEN_BOOTED[entry.build]
+        check_golden(r, entry.kernel, kernel, golden_kernel, "kernel %s" % entry.name)
+        check_golden(r, entry.txm, txm, golden_txm, "TXM %s" % entry.name)
     run_side(r, "kernels", corpus.kernels(), kernel, a.verbose)
     run_side(r, "TXMs", corpus.txms(), txm, a.verbose)
 
@@ -147,9 +151,9 @@ def main():
         print("%d FAILURE%s" % (len(r.failures), "" if len(r.failures) == 1 else "S"))
         return 1
     print("all patches resolve uniquely in %d kernels and %d TXMs, and match "
-          "the hand-derived addresses on %s"
+          "the golden tables of the booted images (%s)"
           % (len(corpus.kernels()), len(corpus.txms()),
-             corpus.REFERENCE.name))
+             ", ".join(e.name for e in corpus.ENTRIES if e.build in GOLDEN_BOOTED)))
     return 0
 
 

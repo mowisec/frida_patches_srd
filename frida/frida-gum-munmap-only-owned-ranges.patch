@@ -1,0 +1,71 @@
+diff --git a/gum/dlmalloc.c b/gum/dlmalloc.c
+index 69cd3a7..c88866d 100644
+--- a/gum/dlmalloc.c
++++ b/gum/dlmalloc.c
+@@ -1634,11 +1634,66 @@ static void* unixmmap(size_t size) {
+   return result;
+ }
+ 
++#ifdef DARWIN
++#include <mach/mach.h>
++extern kern_return_t mach_vm_region (vm_map_t target_task,
++    mach_vm_address_t * address, mach_vm_size_t * size,
++    vm_region_flavor_t flavor, vm_region_info_t info,
++    mach_msg_type_number_t * info_count, mach_port_t * object_name);
++
++/*
++ * Release only the parts of [ptr, ptr + size) that are still mapped read-write.
++ *
++ * A segment we mapped can stop being ours: on iOS 27.3 parts of Gum's heap in
++ * MTE-enabled processes end up unmapped, or covered by someone else's
++ * VM_PROT_NONE guard entry, by the time the heap is destroyed. munmap() over a
++ * range with a hole in it is fatal there (EXC_GUARD, GUARD_TYPE_VIRT_MEMORY,
++ * DEALLOC_GAP), and unmapping another owner's entry would be wrong anyway. Where
++ * the whole range is ours, this does exactly one munmap() of the whole range.
++ */
++static int unixmunmap_owned(void* ptr, size_t size) {
++  mach_vm_address_t cursor = (mach_vm_address_t) ptr;
++  mach_vm_address_t end = cursor + size;
++  int result = 0;
++
++  while (cursor < end) {
++    mach_vm_address_t address = cursor;
++    mach_vm_size_t region_size = 0;
++    vm_region_basic_info_data_64_t info;
++    mach_msg_type_number_t count = VM_REGION_BASIC_INFO_COUNT_64;
++    mach_port_t object = MACH_PORT_NULL;
++    mach_vm_address_t start, stop;
++
++    if (mach_vm_region(mach_task_self(), &address, &region_size,
++        VM_REGION_BASIC_INFO_64, (vm_region_info_t) &info, &count,
++        &object) != KERN_SUCCESS || address >= end)
++      break;
++    if (object != MACH_PORT_NULL)
++      mach_port_deallocate(mach_task_self(), object);
++
++    start = (address > cursor) ? address : cursor;
++    stop = (address + region_size < end) ? address + region_size : end;
++    if ((info.protection & (VM_PROT_READ | VM_PROT_WRITE)) ==
++        (VM_PROT_READ | VM_PROT_WRITE)) {
++      if (munmap((void*) start, stop - start) != 0)
++        result = -1;
++    }
++    cursor = stop;
++  }
++
++  return result;
++}
++#endif
++
+ static int unixmunmap(void* ptr, size_t size) {
+   int result;
+   GumMemoryRange range;
+ 
++#ifdef DARWIN
++  result = unixmunmap_owned(ptr, size);
++#else
+   result = munmap(ptr, size);
++#endif
+   if (result != 0)
+     return result;
+ 
