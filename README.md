@@ -293,8 +293,9 @@ python3 tests/test_patchfinders.py          # ~80 s
 python3 tests/test_patchfinders.py -v       # plus every resolved address
 ```
 
-Four things are checked across five kernels and five TXM entries — iOS 27.0 beta (`24A5424a`), 27.0
-(`24A437`) and 27.1 beta (`24B5084k`), on T8150 (iPhone 17 Pro) and T8140 (iPhone 16):
+Four things are checked across six kernels and six TXM entries — iOS 27.0 beta (`24A5424a`), 27.0
+(`24A437`), 27.1 beta (`24B5084k`) and 27.3 (`24C69`), on T8150 (iPhone 17 Pro) and T8140
+(iPhone 16):
 
 1. **Uniqueness** — every patch resolves in every image, meaning every pattern matched exactly once.
 2. **Regression** — on `24A5424a`/iPhone18,3, the only image any of this has been booted on, the
@@ -310,8 +311,10 @@ stray copy cannot be committed by accident. `tests/corpus.py` names the path it 
 and fails with the `ipsw` command that fetches it if one is missing. The default root is the parent
 checkout this repository sits under; set `FRIDA_IOS27` to point elsewhere.
 
-**No image other than `24A5424a`/iPhone18,3 has been booted.** Resolving correctly is necessary, not
-sufficient.
+**Only `24A5424a`/iPhone18,3 has passed the acceptance test.** `24C69`/iPhone18,3 (iOS 27.3) has
+been patched and booted, and its sites are structurally identical to `24A5424a`'s, but Frida is not
+yet usable on 27.3 for reasons outside these patches, so it has not been through the test.
+Resolving correctly is necessary, not sufficient.
 
 ## Project layout
 

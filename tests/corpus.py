@@ -13,6 +13,8 @@ one compiler's output.
   24A437    27.0        iPhone17,3  T8140
   24B5084k  27.1 beta   iPhone18,3  T8150
   24B5084k  27.1 beta   iPhone17,3  T8140
+  24C69     27.3        iPhone18,3  T8150   the SRD after its update to 27.3,
+                                            extracted from the restore IPSW
 
 Fetched with, per build:
   ipsw download appledb --device <dev> --os iOS -b <build> --kernel
@@ -37,6 +39,9 @@ _ENTRIES = [
     ("24A5424a", "iPhone18,3", "T8150",
      os.path.join(FIRMWARE, "24A5424a__iPhone18,3", "kernelcache.research.v57"),
      os.path.join(FIRMWARE, "24A5424a__iPhone18,3", "Firmware", "txm.iphoneos.research")),
+    ("24C69", "iPhone18,3", "T8150",
+     os.path.join(FIRMWARE, "24C69__iPhone18,3", "kernelcache.research.v57"),
+     os.path.join(FIRMWARE, "24C69__iPhone18,3", "Firmware", "txm.iphoneos.research")),
 ]
 for _build in ("24A437", "24B5084k"):
     for _dev, _soc in (("iPhone18,3", "T8150"), ("iPhone17,3", "T8140")):
